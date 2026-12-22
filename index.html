@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Strumento Inventario</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:#f3f4f6;color:#111}
+header{position:sticky;top:0;z-index:5;background:#1f3864;color:#fff;padding:8px 12px}
+header h1{font-size:17px;margin:0 0 6px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=search],select{flex:1;min-width:140px;padding:10px;font-size:16px;border-radius:8px;border:0}
+button{padding:10px 14px;font-size:15px;border:0;border-radius:8px;background:#2e75b6;color:#fff;cursor:pointer}
+button.sec{background:#e5e7eb;color:#111}button.ok{background:#2e8b57}button.warn{background:#c0392b}
+label.t{font-size:14px;display:flex;gap:4px;align-items:center}
+.bar{height:8px;background:#ffffff33;border-radius:4px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:#7bd88f}
+#start{max-width:620px;margin:30px auto;background:#fff;padding:20px;border-radius:12px}
+#start li{margin:6px 0}
+#list{padding:8px;max-width:900px;margin:auto;padding-bottom:90px}
+.card{background:#fff;border-radius:10px;padding:10px;margin:8px 0;border-left:8px solid #d1d5db}
+.card.done{border-color:#2e8b57}.card.diff{border-color:#e67e22}.card.zero{opacity:.8}
+.top{display:flex;justify-content:space-between;gap:8px}
+.cod{font-weight:700;font-size:17px}.ub{background:#1f3864;color:#fff;border-radius:6px;padding:2px 8px;font-weight:700;white-space:nowrap;height:fit-content}
+.d{margin:2px 0;font-size:15px}.m{color:#555;font-size:13px}
+.inp{display:flex;gap:6px;margin-top:8px;align-items:center}
+.inp input{width:120px;font-size:22px;padding:8px;border:2px solid #9ca3af;border-radius:8px;text-align:right}
+.inp .um{font-weight:700}.gs{margin-left:auto;font-size:14px;color:#555}
+.badge{font-weight:700;padding:2px 8px;border-radius:6px;font-size:14px}
+.badge.d1{background:#fde4cf;color:#b45309}.badge.d0{background:#d7f5e1;color:#166534}
+dialog{border:0;border-radius:12px;max-width:520px;width:92%}dialog input,dialog select{width:100%;margin:4px 0 10px;padding:10px;font-size:16px;border:1px solid #ccc;border-radius:8px}
+footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #ccc;padding:8px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.hide{display:none!important}
+.mode{display:flex;gap:6px;margin-bottom:6px}.mode button{flex:1;background:#ffffff33}.mode button.on{background:#fff;color:#1f3864;font-weight:700}
+#cur{font-size:22px;font-weight:700;text-transform:uppercase;flex:1;min-width:120px;padding:10px;border-radius:8px;border:3px solid #7bd88f}
+.card.ubd{border-color:#2e8b57}.big{background:#2e8b57;font-size:17px;padding:12px 16px}
+.nu{font-weight:700;background:#d7f5e1;color:#166534;border-radius:6px;padding:2px 8px}
+</style></head><body>
+<header>
+ <h1>Inventario magazzino <span id="fn" style="font-weight:400;font-size:13px"></span></h1>
+ <div class="mode hide" id="mode"><button id="m1" class="on" onclick="setMode('c')">Conteggio</button><button id="m2" onclick="setMode('u')">Ubicazioni</button></div>
+ <div id="uctl" class="hide">
+  <div class="row"><select id="uscope"></select><input id="uq" type="search" placeholder="Cerca codice o descrizione…"></div>
+  <div class="row" style="margin-top:6px"><input id="cur" placeholder="UBICAZIONE ATTUALE (es. B12)">
+   <button class="sec" onclick="$('cur').value='';$('cur').focus()">Cancella</button></div>
+  <div class="row" style="margin-top:6px"><select id="ustato" style="flex:none;min-width:150px"><option value="todo">Da ubicare</option><option value="done">Ubicati</option><option value="all">Tutti</option></select>
+   <label class="t"><input type="checkbox" id="uzero"> Mostra giacenza 0</label></div>
+  <div class="bar"><i id="upb" style="width:0"></i></div><div id="uptxt" style="font-size:13px;margin-top:3px"></div>
+ </div>
+ <div id="ctl" class="hide">
+  <div class="row"><select id="zona"></select><input id="q" type="search" placeholder="Cerca codice o descrizione (o scansiona)…"></div>
+  <div class="row" style="margin-top:6px">
+   <select id="stato" style="flex:none;min-width:150px"><option value="todo">Da contare</option><option value="all">Tutti</option><option value="done">Contati</option><option value="diff">Con differenze</option></select>
+   <label class="t"><input type="checkbox" id="blind" checked> Conteggio alla cieca</label>
+   <label class="t"><input type="checkbox" id="zero"> Mostra giacenza 0</label>
+  </div>
+  <div class="bar"><i id="pb" style="width:0"></i></div><div id="ptxt" style="font-size:13px;margin-top:3px"></div>
+ </div>
+</header>
+<div id="start">
+ <h2>Come si usa</h2>
+ <ol><li>Carica l'export del gestionale (file Excel <b>MAGAZZINO_…xlsx</b>).</li>
+ <li>Scegli la <b>zona</b> in cui ti trovi (es. Scaffale B) e cammina lungo le ubicazioni nell'ordine della lista.</li>
+ <li>Per ogni articolo scrivi la quantità <b>realmente contata</b> e premi Invio. Il pulsante <b>✔ = giacenza</b> si usa solo a conteggio non alla cieca.</li>
+ <li>Trovato qualcosa che non è in lista? Pulsante <b>+ Articolo non in lista</b>.</li>
+ <li>Il lavoro si salva da solo su questo dispositivo. A fine zona/giornata premi <b>Esporta Excel</b>.</li></ol>
+ <input type="file" id="file">
+ <p class="m">I dati restano sul tuo dispositivo, non vengono inviati da nessuna parte.</p>
+</div>
+<div id="list"></div>
+<footer id="foot" class="hide">
+ <button onclick="openAdd()" class="sec">+ Articolo non in lista</button>
+ <button onclick="exportXls()" class="ok">Esporta Excel</button>
+ <button id="rst" onclick="resetAll()" class="sec">Azzera</button>
+</footer>
+<dialog id="dlg"><h3>Articolo non in lista</h3>
+ <label>Codice<input id="a_cod"></label><label>Descrizione<input id="a_des"></label>
+ <label>Ubicazione<input id="a_ubi"></label><label>Quantità contata<input id="a_qta" type="number" step="any" inputmode="decimal"></label>
+ <label>UM<select id="a_um"><option>NR</option><option>KG</option><option>PZ</option><option>MT</option></select></label>
+ <label>Note<input id="a_note"></label>
+ <div class="row"><button class="ok" onclick="addExtra()">Aggiungi</button><button class="sec" onclick="dlg.close()">Annulla</button></div>
+</dialog>
+<script>
+let rows=[],S={counts:{},notes:{},extra:[],ubi:{}},fname='',KEY='',MODE='c';
+const $=id=>document.getElementById(id);
+const nat=u=>String(u).replace(/\d+/g,m=>m.padStart(6,'0')).toLowerCase();
+function zona(u){u=String(u||'').trim().toLowerCase();if(!u)return 'Senza ubicazione';if(u.includes('cliente'))return 'Presso cliente';
+ let m=u.match(/^([a-z])\s*(\d|\()/);if(m)return 'Scaffale '+m[1].toUpperCase();return 'Altre ubicazioni'}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function load(){try{let s=localStorage.getItem(KEY);if(s)S=JSON.parse(s)}catch(e){}S.ubi=S.ubi||{};S.counts=S.counts||{};S.notes=S.notes||{};S.extra=S.extra||[]}
+function readBuf(f){return new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>ko(r.error||new Error('lettura file non riuscita'));r.readAsArrayBuffer(f)})}
+function msg(t,bad){let m=$('fmsg');if(!m){m=document.createElement('p');m.id='fmsg';m.style.cssText='font-weight:700;margin-top:10px';$('file').after(m)}m.style.color=bad?'#c0392b':'#1f3864';m.textContent=t}
+$('file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{
+  if(typeof XLSX==='undefined')throw new Error('Libreria Excel non caricata: controlla la connessione internet e ricarica la pagina.');
+  msg('Lettura di '+f.name+'…');await loadFile(f);
+ }catch(err){msg('Errore: '+(err&&err.message||err)+' — riprova o scegli di nuovo il file.',true)}
+};
+async function loadFile(f){fname=f.name;
+ const wb=XLSX.read(await readBuf(f),{type:'array'});
+ if(!wb.SheetNames.length)throw new Error('Il file non contiene fogli.');
+ const js=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+ if(!js.length||!('Articolo' in js[0])||!('Giacenza Articolo' in js[0]))throw new Error('Non sembra l\'export del magazzino: mancano le colonne Articolo / Giacenza Articolo (foglio "'+wb.SheetNames[0]+'").');
+ rows=js.map((r,i)=>({id:i,cod:String(r['Articolo']),des:r['Descrizione'],um:r['UM'],giac:Number(r['Giacenza Articolo'])||0,
+  prezzo:Number(r['Prezzo1'])||0,ubi:String(r['Ubicazione']||'').trim(),cli:r['Cliente'],tip:r['Tipologia'],zona:zona(r['Ubicazione'])}));
+ rows.sort((a,b)=>a.zona.localeCompare(b.zona)||nat(a.ubi).localeCompare(nat(b.ubi))||a.cod.localeCompare(b.cod));
+ KEY='inv_'+fname+'_'+rows.length;load();
+ $('fn').textContent=fname;$('start').classList.add('hide');$('mode').classList.remove('hide');$('foot').classList.remove('hide');
+ initZone();setMode('c');
+}
+function initZone(){
+ const z={};rows.filter(r=>r.giac!==0).forEach(r=>z[r.zona]=(z[r.zona]||0)+1);
+ $('zona').innerHTML='<option value="*">Tutte le zone</option>'+Object.keys(z).sort().map(k=>`<option>${k}</option>`).join('');
+}
+['zona','q','stato','blind','zero'].forEach(i=>$(i).addEventListener('input',render));
+const isDone=r=>S.counts[r.id]!==undefined&&S.counts[r.id]!=='';
+function render(){
+ const z=$('zona').value,q=$('q').value.toLowerCase().trim(),st=$('stato').value,blind=$('blind').checked,zero=$('zero').checked;
+ const need=rows.filter(r=>r.giac!==0||zero);
+ const scope=need.filter(r=>z==='*'||r.zona===z);
+ const done=scope.filter(isDone).length;
+ $('pb').style.width=(scope.length?100*done/scope.length:0)+'%';
+ $('ptxt').textContent=`${done} / ${scope.length} righe contate`+(S.extra.length?` · ${S.extra.length} aggiunte`:'');
+ let v=scope.filter(r=>{
+  if(q&&!(r.cod.toLowerCase().includes(q)||String(r.des).toLowerCase().includes(q)))return false;
+  const d=isDone(r),df=d&&S.counts[r.id]!==r.giac;
+  return st==='all'||(st==='todo'&&!d)||(st==='done'&&d)||(st==='diff'&&df)});
+ const out=v.slice(0,300).map(r=>{
+  const d=isDone(r),c=S.counts[r.id],diff=d?+(c-r.giac).toFixed(3):0;
+  return `<div class="card ${d?(diff?'diff':'done'):''} ${r.giac===0?'zero':''}" id="c${r.id}">
+  <div class="top"><div><span class="cod">${r.cod}</span><div class="d">${r.des}</div></div><span class="ub">${r.ubi||'— senza —'}</span></div>
+  <div class="m">${r.tip} · ${r.cli||''}</div>
+  <div class="inp"><input type="number" step="any" inputmode="decimal" value="${d?c:''}" data-id="${r.id}" onchange="setC(${r.id},this.value)" onkeydown="if(event.key==='Enter'){this.blur();nextInp(${r.id})}"><span class="um">${r.um}</span>
+   ${blind?'':`<button class="sec" onclick="setC(${r.id},${r.giac});render()">✔ = giacenza</button>`}
+   <span class="gs">${blind&&!d?'':'Gest.: '+r.giac}</span>${d?`<span class="badge ${diff?'d1':'d0'}">${diff?(diff>0?'+':'')+diff:'OK'}</span>`:''}</div>
+  <input style="width:100%;margin-top:6px;padding:6px;border:1px solid #ddd;border-radius:6px" placeholder="Note" value="${(S.notes[r.id]||'').replace(/"/g,'&quot;')}" onchange="S.notes[${r.id}]=this.value;save()"></div>`}).join('');
+ $('list').innerHTML=out+(v.length>300?`<p class="m">Mostrate le prime 300 di ${v.length}: usa zona/ricerca per restringere.</p>`:'')||'<p style="text-align:center;padding:30px">Nessuna riga 🎉</p>';
+}
+function setC(id,val){if(val===''||val===null){delete S.counts[id]}else S.counts[id]=Number(val);save();
+ const r=rows[id],c=$('c'+id);if(!c)return;
+ const d=isDone(r),diff=d?+(S.counts[id]-r.giac).toFixed(3):0;
+ c.className='card '+(d?(diff?'diff':'done'):'');
+ const done=rows.filter(x=>(x.giac!==0||$('zero').checked)&&($('zona').value==='*'||x.zona===$('zona').value)&&isDone(x)).length;
+ render0();function render0(){const z=$('zona').value;const sc=rows.filter(x=>(x.giac!==0||$('zero').checked)&&(z==='*'||x.zona===z));const dn=sc.filter(isDone).length;$('pb').style.width=(sc.length?100*dn/sc.length:0)+'%';$('ptxt').textContent=`${dn} / ${sc.length} righe contate`+(S.extra.length?` · ${S.extra.length} aggiunte`:'')}}
+function nextInp(id){const all=[...document.querySelectorAll('.inp input[data-id]')];const i=all.findIndex(x=>x.dataset.id==id);
+ if($('stato').value==='todo'){render();const n=document.querySelector('.inp input[data-id]');n&&n.focus()}else if(all[i+1])all[i+1].focus()}
+function openAdd(){['a_cod','a_des','a_ubi','a_qta','a_note'].forEach(i=>$(i).value='');$('dlg').showModal()}
+function addExtra(){if(!$('a_cod').value&&!$('a_des').value)return;S.extra.push({cod:$('a_cod').value,des:$('a_des').value,ubi:$('a_ubi').value,qta:Number($('a_qta').value)||0,um:$('a_um').value,note:$('a_note').value});save();$('dlg').close();render()}
+let rstT=null;function renderAny(){MODE==='u'?renderU():render()}
+
+function resetAll(){const b=$('rst');
+ if(!rstT){b.textContent='Sicuro? Tocca di nuovo per azzerare';b.className='warn';
+  rstT=setTimeout(()=>{rstT=null;b.textContent='Azzera';b.className='sec'},5000);return}
+ clearTimeout(rstT);rstT=null;b.textContent='Azzera';b.className='sec';
+ S={counts:{},notes:{},extra:[],ubi:{}};try{localStorage.removeItem(KEY)}catch(e){}
+ $('q').value='';renderAny();}
+function setMode(m){MODE=m;$('m1').className=m==='c'?'on':'';$('m2').className=m==='u'?'on':'';
+ $('ctl').classList.toggle('hide',m!=='c');$('uctl').classList.toggle('hide',m!=='u');
+ if(m==='u'){
+  const zs=[...new Set(rows.map(r=>r.zona))].sort();
+  $('uscope').innerHTML='<option value="NOUBI">Senza ubicazione</option><option value="*">Tutte le righe</option>'+zs.filter(x=>x!=='Senza ubicazione').map(k=>`<option>${k}</option>`).join('');renderU()}else render()}
+['uscope','uq','ustato','uzero','cur'].forEach(i=>$(i).addEventListener('input',renderU));
+$('uq').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const b=document.querySelector('#list .big');const i=document.querySelector('#list input[data-u]');(b||i)&&(b?b.focus():i.focus())}});
+const nU=v=>String(v||'').toUpperCase().replace(/\s+/g,'');
+const newU=r=>S.ubi[r.id];
+function renderU(){
+ const sc=$('uscope').value,q=$('uq').value.toLowerCase().trim(),st=$('ustato').value,zero=$('uzero').checked,cur=nU($('cur').value);
+ let scope=rows.filter(r=>(r.giac!==0||zero)&&(sc==='*'||(sc==='NOUBI'?!r.ubi:r.zona===sc)));
+ scope.sort((a,b)=>String(a.tip).localeCompare(b.tip)||a.cod.localeCompare(b.cod));
+ const done=scope.filter(newU).length;
+ $('upb').style.width=(scope.length?100*done/scope.length:0)+'%';
+ const tot=Object.keys(S.ubi).length;$('uptxt').textContent=`${done} / ${scope.length} ubicati in questa vista · ${tot} nuove ubicazioni totali`;
+ const v=scope.filter(r=>{if(q&&!(r.cod.toLowerCase().includes(q)||String(r.des).toLowerCase().includes(q)))return false;
+  return st==='all'||(st==='todo'&&!newU(r))||(st==='done'&&newU(r))});
+ $('list').innerHTML=v.slice(0,200).map(r=>{const n=newU(r);
+  return `<div class="card ${n?'ubd':''}"><div class="top"><div><span class="cod">${r.cod}</span><div class="d">${r.des}</div></div>${n?`<span class="nu">${n}</span>`:''}</div>
+  <div class="m">${r.tip} · ${r.cli||''} · giac. ${r.giac} ${r.um}${r.ubi?' · attuale: '+r.ubi:''}</div>
+  <div class="inp">${cur?`<button class="big" onclick="setU(${r.id},'${cur}')">Assegna a ${cur}</button>`:''}
+  <input data-u="${r.id}" style="width:130px;font-size:18px;text-transform:uppercase" placeholder="Altra…" value="${n||''}" onchange="setU(${r.id},this.value)" onkeydown="if(event.key==='Enter')this.blur()">
+  ${n?`<button class="sec" onclick="setU(${r.id},'')">✕</button>`:''}</div></div>`}).join('')
+  +(v.length>200?`<p class="m">Mostrate le prime 200 di ${v.length}: cerca o filtra per restringere.</p>`:'')||'<p style="text-align:center;padding:30px">Nessuna riga 🎉</p>';
+}
+function setU(id,val){val=nU(val);if(val)S.ubi[id]=val;else delete S.ubi[id];save();renderU();}
+function exportXls(){
+ const base=r=>{const d=isDone(r),c=S.counts[r.id];return{Zona:r.zona,Ubicazione:r.ubi,Articolo:r.cod,Descrizione:r.des,Tipologia:r.tip,Cliente:r.cli,UM:r.um,'Giac. gestionale':r.giac,'Q.tà contata':d?c:'',Differenza:d?+(c-r.giac).toFixed(3):'','Valore differenza €':d?+((c-r.giac)*r.prezzo).toFixed(2):'','Nuova ubicazione':S.ubi[r.id]||'',Note:S.notes[r.id]||''}};
+ const act=rows.filter(r=>r.giac!==0||isDone(r)||S.ubi[r.id]);
+ const all=act.map(base),diff=all.filter(x=>x['Q.tà contata']!==''&&x.Differenza!==0),nc=all.filter(x=>x['Q.tà contata']==='');
+ const wb=XLSX.utils.book_new();
+ [['Inventario',all],['Differenze',diff],['Non contati',nc],['Ubicazioni',rows.filter(r=>S.ubi[r.id]).map(r=>({Articolo:r.cod,Descrizione:r.des,UM:r.um,Tipologia:r.tip,Cliente:r.cli,'Ubicazione precedente':r.ubi,'Nuova ubicazione':S.ubi[r.id]}))],['Aggiunte',S.extra.map(e=>({Codice:e.cod,Descrizione:e.des,Ubicazione:e.ubi,'Q.tà':e.qta,UM:e.um,Note:e.note}))]].forEach(([n,d])=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(d.length?d:[{}]),n));
+ const t=new Date().toISOString().slice(0,16).replace(/[:T]/g,'-');
+ XLSX.writeFile(wb,'Inventario_contato_'+t+'.xlsx');
+}
+</script></body></html>
